@@ -1,0 +1,221 @@
+
+.ocean-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 35px 15px;
+  position: relative;
+  animation: orbAppear 0.5s ease-out;
+}
+
+.ocean-orb {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 35% 25%, #176c9c, transparent 45%),
+    linear-gradient(160deg, #031b36, #07517d 55%, #02152e);
+  border: 2px solid rgba(133, 228, 255, 0.75);
+  box-shadow:
+    0 0 20px rgba(0, 190, 255, 0.35),
+    0 0 65px rgba(0, 160, 255, 0.25),
+    inset 0 0 30px rgba(150, 230, 255, 0.15);
+}
+
+.ocean-halo {
+  position: absolute;
+  width: 290px;
+  height: 290px;
+  border-radius: 50%;
+  background: #00c8ff;
+  filter: blur(65px);
+  opacity: 0.25;
+}
+
+.ocean-depth {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 70% 75%, #087caa, transparent 50%),
+    linear-gradient(180deg, transparent, #031a42);
+}
+
+.ocean-surface {
+  position: absolute;
+  width: 150%;
+  left: -25%;
+  height: 100%;
+  border-radius: 44%;
+  transform-origin: center;
+  filter: blur(1px);
+}
+
+.surface-back {
+  top: 40%;
+  background: linear-gradient(
+    180deg,
+    rgba(85, 222, 242, 0.9),
+    rgba(8, 116, 184, 0.9) 40%,
+    rgba(3, 43, 100, 0.95)
+  );
+  animation: waveBack 7s ease-in-out infinite alternate;
+}
+
+.surface-middle {
+  top: 48%;
+  background: linear-gradient(
+    180deg,
+    rgba(170, 247, 250, 0.9),
+    rgba(17, 178, 216, 0.95) 30%,
+    rgba(0, 91, 166, 0.98)
+  );
+  animation: waveMiddle 5s ease-in-out infinite alternate;
+}
+
+.surface-front {
+  top: 57%;
+  background: linear-gradient(
+    180deg,
+    rgba(86, 218, 237, 0.95),
+    rgba(0, 120, 194, 0.95) 40%,
+    #032b64
+  );
+  animation: waveFront 4s ease-in-out infinite alternate;
+}
+
+.foam {
+  position: absolute;
+  top: 0;
+  left: 10%;
+  width: 80%;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(218, 255, 255, 0.75);
+  filter: blur(7px);
+}
+
+.foam-back {
+  opacity: 0.65;
+}
+
+.foam-middle {
+  opacity: 0.8;
+  filter: blur(5px);
+}
+
+.foam-front {
+  opacity: 0.55;
+  filter: blur(8px);
+}
+
+.ocean-reflection {
+  position: absolute;
+  z-index: 5;
+  top: 12%;
+  left: 12%;
+  width: 55%;
+  height: 28%;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.3),
+    transparent 75%
+  );
+  filter: blur(9px);
+  transform: rotate(-30deg);
+}
+
+.orb-glass {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+      140deg,
+      rgba(255,255,255,0.22),
+      transparent 25%,
+      transparent 70%,
+      rgba(255,255,255,0.08)
+    );
+  box-shadow:
+    inset 8px 8px 20px rgba(255,255,255,0.12),
+    inset -8px -10px 25px rgba(0,0,0,0.25);
+}
+
+.ocean-caption {
+  position: relative;
+  z-index: 8;
+  color: #62dfff;
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 24px;
+  letter-spacing: 0.4px;
+}
+
+.ocean-scene.speaking .ocean-orb {
+  box-shadow:
+    0 0 30px rgba(0, 210, 255, 0.5),
+    0 0 85px rgba(0, 170, 255, 0.4),
+    inset 0 0 30px rgba(150, 230, 255, 0.2);
+}
+
+.ocean-scene.speaking .surface-back {
+  animation-duration: 3s;
+}
+
+.ocean-scene.speaking .surface-middle {
+  animation-duration: 2.5s;
+}
+
+.ocean-scene.speaking .surface-front {
+  animation-duration: 2s;
+}
+
+@keyframes waveBack {
+  from { transform: translateX(-5%) rotate(-8deg); }
+  to { transform: translateX(5%) rotate(8deg); }
+}
+
+@keyframes waveMiddle {
+  from { transform: translateX(4%) rotate(8deg); }
+  to { transform: translateX(-4%) rotate(-8deg); }
+}
+
+@keyframes waveFront {
+  from { transform: translateX(-3%) rotate(-5deg); }
+  to { transform: translateX(3%) rotate(5deg); }
+}
+
+@keyframes orbAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocean-surface {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .ocean-orb {
+    width: 220px;
+    height: 220px;
+  }
+
+  .ocean-halo {
+    width: 250px;
+    height: 250px;
+  }
+}
