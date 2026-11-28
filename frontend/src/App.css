@@ -1231,3 +1231,81 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+/* JOURNEY HISTORY */
+
+.history-section {
+  padding: 80px 8%;
+}
+
+.history-container {
+  max-width: 900px;
+  margin: 35px auto 0;
+  padding: 25px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+  border-radius: 18px;
+  background: var(--card-bg, rgba(128, 128, 128, 0.06));
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.history-header button {
+  padding: 9px 18px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.history-list {
+  display: grid;
+  gap: 15px;
+}
+
+.history-card {
+  padding: 18px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+  border-radius: 12px;
+}
+
+.history-route {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.history-card p {
+  margin: 7px 0;
+}
+
+.history-card small {
+  display: block;
+  margin-top: 12px;
+  opacity: 0.65;
+}
+
+.history-error {
+  color: #e05252;
+}
+
+.history-header button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .history-section {
+    padding: 50px 5%;
+  }
+
+  .history-container {
+    padding: 16px;
+  }
+}

@@ -3,6 +3,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List
+from backend.database import journeys_collection
+from datetime import datetime, timezone
 
 
 app = FastAPI(
@@ -261,6 +263,13 @@ def get_recommendations(request: JourneyRequest):
 
     origin = request.origin.strip()
     destination = request.destination.strip()
+    journeys_collection.insert_one({
+    "origin": origin,
+    "destination": destination,
+    "problem": request.problem,
+    "budget": request.budget,
+    "created_at": datetime.now(timezone.utc)
+})
 
     route_key = (
         f"{origin.lower()}-{destination.lower()}"
@@ -318,3 +327,16 @@ def get_recommendations(request: JourneyRequest):
         "recommendations": recommendations,
         "message": message,
     }
+@app.get("/api/journeys")
+def get_journey_history():
+    journeys = list(
+        journeys_collection.find()
+        .sort("created_at", -1)
+        .limit(20)
+    )
+
+    for journey in journeys:
+        journey["_id"] = str(journey["_id"])
+        journey["created_at"] = journey["created_at"].isoformat()
+
+    return {"journeys": journeys}

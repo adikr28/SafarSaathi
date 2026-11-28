@@ -32,6 +32,9 @@ function App() {
   useEffect(() => {
     localStorage.setItem("safar-theme", darkMode ? "dark" : "light");
   }, [darkMode]);
+  useEffect(() => {
+  fetchJourneyHistory();
+}, []);
 
   // JOURNEY DETAILS
 
@@ -46,6 +49,11 @@ function App() {
   const [results, setResults] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // JOURNEY HISTORY
+
+const [journeyHistory, setJourneyHistory] = useState([]);
+const [historyLoading, setHistoryLoading] = useState(false);
+const [historyError, setHistoryError] = useState("");
 
   // VOICE STATES
 
@@ -440,7 +448,32 @@ function App() {
 
     speakText(response);
   }
+// -----------------------------
+// FETCH JOURNEY HISTORY
+// -----------------------------
 
+async function fetchJourneyHistory() {
+  setHistoryLoading(true);
+  setHistoryError("");
+
+  try {
+    const response = await fetch(
+      "http://127.0.0.1:8000/api/journeys"
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to fetch journey history.");
+    }
+
+    const data = await response.json();
+    setJourneyHistory(data.journeys || []);
+  } catch (err) {
+    console.error("History API Error:", err);
+    setHistoryError("Unable to load your journey history.");
+  } finally {
+    setHistoryLoading(false);
+  }
+}
   // -----------------------------
   // BACKEND API CONNECTION
   // -----------------------------
@@ -494,6 +527,7 @@ function App() {
 
       const recommendations = data.recommendations || [];
 
+      setResults(recommendations);
       setResults(recommendations);
       setMessage(data.message || "");
 
@@ -969,7 +1003,64 @@ function App() {
             </div>
           )}
         </section>
+{/* JOURNEY HISTORY */}
 
+<section className="history-section" id="history">
+  <div className="section-heading">
+    <span>YOUR TRAVEL ACTIVITY</span>
+    <h2>Recent Journeys</h2>
+    <p>Your previously searched journeys, saved securely.</p>
+  </div>
+
+  <div className="history-container">
+    <div className="history-header">
+      <strong>Journey History</strong>
+
+      <button
+        type="button"
+        onClick={fetchJourneyHistory}
+        disabled={historyLoading}
+      >
+        {historyLoading ? "Refreshing..." : "Refresh"}
+      </button>
+    </div>
+
+    {historyError && (
+      <p className="history-error">{historyError}</p>
+    )}
+
+    {historyLoading && journeyHistory.length === 0 ? (
+      <p>Loading your journeys...</p>
+    ) : journeyHistory.length === 0 ? (
+      <p>No saved journeys yet. Search for a journey to get started.</p>
+    ) : (
+      <div className="history-list">
+        {journeyHistory.map((journey) => (
+          <article className="history-card" key={journey._id}>
+            <div className="history-route">
+              <MapPin size={17} />
+              <strong>{journey.origin}</strong>
+              <ArrowRight size={16} />
+              <strong>{journey.destination}</strong>
+            </div>
+
+            <p>
+              <strong>Problem:</strong> {journey.problem}
+            </p>
+
+            <p>
+              <strong>Budget:</strong> {journey.budget}
+            </p>
+
+            <small>
+              {new Date(journey.created_at).toLocaleString("en-IN")}
+            </small>
+          </article>
+        ))}
+      </div>
+    )}
+  </div>
+</section>
         {/* VOICE SECTION */}
 
         <section className="voice-section">
