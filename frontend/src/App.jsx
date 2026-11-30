@@ -17,12 +17,15 @@ import {
   Wallet,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import OceanVisualizer from "./OceanVisualizer";
 
+const API_BASE = "http://127.0.0.1:8000";
+const MAX_HISTORY = 5;
+
 function App() {
-  // THEME STATE
+  // THEME
 
   const [darkMode, setDarkMode] = useState(() => {
     const saved = localStorage.getItem("safar-theme");
@@ -32,9 +35,6 @@ function App() {
   useEffect(() => {
     localStorage.setItem("safar-theme", darkMode ? "dark" : "light");
   }, [darkMode]);
-  useEffect(() => {
-  fetchJourneyHistory();
-}, []);
 
   // JOURNEY DETAILS
 
@@ -43,35 +43,148 @@ function App() {
   const [problem, setProblem] = useState("Delayed train");
   const [budget, setBudget] = useState("");
 
+  // SUPPORTED CITIES
+
+  const [supportedCities, setSupportedCities] = useState([]);
+  const [citiesLoading, setCitiesLoading] = useState(false);
+
   // API STATES
 
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
   // JOURNEY HISTORY
 
-const [journeyHistory, setJourneyHistory] = useState([]);
-const [historyLoading, setHistoryLoading] = useState(false);
-const [historyError, setHistoryError] = useState("");
+  const [journeyHistory, setJourneyHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   // VOICE STATES
 
   const [voiceText, setVoiceText] = useState("");
+  const [voiceInterim, setVoiceInterim] = useState("");
   const [voiceStatus, setVoiceStatus] = useState("idle");
   const [voiceError, setVoiceError] = useState("");
   const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
 
-  // CONVERSATION STATES
+  // CONVERSATION
 
   const [conversation, setConversation] = useState([]);
   const [pendingField, setPendingField] = useState("");
   const [chatInput, setChatInput] = useState("");
   const [conversationStarted, setConversationStarted] = useState(false);
 
-  // -----------------------------
+  // AUTOMATIC VOICE
+
+  const [autoVoiceActive, setAutoVoiceActive] = useState(false);
+
+  const autoListenRef = useRef(false);
+  const pendingFieldRef = useRef("");
+
+  // AUDIO RECORDING REFERENCES
+
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const animationFrameRef = useRef(null);
+
+  const speechDetectedRef = useRef(false);
+  const lastAudioTimeRef = useRef(0);
+  const recordingCancelledRef = useRef(false);
+
+  const recordingGenerationRef = useRef(0);
+  const startInProgressRef = useRef(false);
+
+  // INITIAL DATA
+
+  useEffect(() => {
+    fetchJourneyHistory();
+    fetchSupportedCities();
+
+    return () => {
+      autoListenRef.current = false;
+      recordingCancelledRef.current = true;
+      recordingGenerationRef.current++;
+
+      cleanupAudioMonitor();
+      stopMicrophoneTracks();
+
+      const recorder = mediaRecorderRef.current;
+
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          // Recorder may already have stopped.
+        }
+      }
+
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  // FETCH CITIES
+
+  async function fetchSupportedCities() {
+    setCitiesLoading(true);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/cities`);
+
+      if (!response.ok) {
+        throw new Error("Unable to load supported cities.");
+      }
+
+      const data = await response.json();
+
+      setSupportedCities(
+        Array.isArray(data.cities) ? data.cities : []
+      );
+    } catch (err) {
+      console.error("City API Error:", err);
+    } finally {
+      setCitiesLoading(false);
+    }
+  }
+
+  // CLEANUP AUDIO MONITOR
+
+  function cleanupAudioMonitor() {
+    if (animationFrameRef.current !== null) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+
+    if (audioContextRef.current) {
+      const context = audioContextRef.current;
+
+      audioContextRef.current = null;
+      analyserRef.current = null;
+
+      if (context.state !== "closed") {
+        context.close().catch(() => {});
+      }
+    }
+  }
+
+  // STOP MICROPHONE
+
+  function stopMicrophoneTracks() {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => {
+        track.stop();
+      });
+
+      mediaStreamRef.current = null;
+    }
+  }
+
   // TEXT TO SPEECH
-  // -----------------------------
 
   function speakText(text) {
     if (!("speechSynthesis" in window)) {
@@ -82,6 +195,7 @@ const [historyError, setHistoryError] = useState("");
     window.speechSynthesis.cancel();
 
     const speech = new SpeechSynthesisUtterance(text);
+
     speech.lang = voiceLanguage;
     speech.rate = 0.95;
     speech.pitch = 1;
@@ -92,6 +206,19 @@ const [historyError, setHistoryError] = useState("");
 
     speech.onend = () => {
       setVoiceStatus("idle");
+
+      if (autoListenRef.current && pendingFieldRef.current) {
+        window.setTimeout(() => {
+          if (
+            autoListenRef.current &&
+            pendingFieldRef.current &&
+            !mediaRecorderRef.current &&
+            !startInProgressRef.current
+          ) {
+            startVoiceInput();
+          }
+        }, 500);
+      }
     };
 
     speech.onerror = () => {
@@ -102,9 +229,7 @@ const [historyError, setHistoryError] = useState("");
     window.speechSynthesis.speak(speech);
   }
 
-  // -----------------------------
   // CONVERSATION HELPERS
-  // -----------------------------
 
   function addMessage(role, text) {
     setConversation((previous) => [
@@ -122,108 +247,249 @@ const [historyError, setHistoryError] = useState("");
     speakText(question);
   }
 
-  // -----------------------------
   // BUDGET PARSER
-  // -----------------------------
 
   function parseBudget(text) {
-    const value = text.toLowerCase().replace(/,/g, "");
+    const value = text
+      .toLowerCase()
+      .replace(/,/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
 
     if (
-      /any budget|no budget limit|कोई भी बजट|कोई सीमा नहीं/i.test(value)
+      /any budget|no budget|doesn't matter|does not matter|whatever budget|कोई भी बजट|कोई सीमा नहीं|बजट की चिंता नहीं/i.test(
+        value
+      )
     ) {
       return "Any budget";
     }
 
-    if (
-      /under|below|less than|within|upto|up to|कम|नीचे|से कम|के अंदर/i.test(value) &&
-      (/\b500\b|five hundred|पांच सौ|पाँच सौ/i.test(value))
-    ) {
-      return "Under ₹500";
+    const numberWords = {
+      "one thousand five hundred": 1500,
+      "one thousand and five hundred": 1500,
+      "fifteen hundred": 1500,
+      "two thousand five hundred": 2500,
+      "two thousand and five hundred": 2500,
+      "three thousand five hundred": 3500,
+      "five thousand five hundred": 5500,
+      "one thousand": 1000,
+      "two thousand": 2000,
+      "three thousand": 3000,
+      "four thousand": 4000,
+      "five thousand": 5000,
+      "six thousand": 6000,
+      "seven thousand": 7000,
+      "eight thousand": 8000,
+      "nine thousand": 9000,
+      "ten thousand": 10000,
+      "five hundred": 500,
+      "six hundred": 600,
+      "seven hundred": 700,
+      "eight hundred": 800,
+      "nine hundred": 900,
+      "one hundred": 100,
+      "दो हजार": 2000,
+      "तीन हजार": 3000,
+      "चार हजार": 4000,
+      "पांच हजार": 5000,
+      "पाँच हजार": 5000,
+      "एक हजार पांच सौ": 1500,
+      "एक हजार पाँच सौ": 1500,
+      "पंद्रह सौ": 1500,
+      "पन्द्रह सौ": 1500,
+      "एक हजार": 1000,
+      "पांच सौ": 500,
+      "पाँच सौ": 500,
+      "छह सौ": 600,
+      "सात सौ": 700,
+      "आठ सौ": 800,
+      "नौ सौ": 900,
+      "एक सौ": 100,
+      "ढाई हजार": 2500,
+      "डेढ़ हजार": 1500,
+      "डेढ हजार": 1500,
+    };
+
+    let normalized = value;
+
+    const phrases = Object.keys(numberWords).sort(
+      (a, b) => b.length - a.length
+    );
+
+    for (const phrase of phrases) {
+      const escaped = phrase.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
+      const boundaryPattern = /^[a-z]/i.test(phrase)
+        ? `\\b${escaped}\\b`
+        : escaped;
+
+      normalized = normalized.replace(
+        new RegExp(boundaryPattern, "gi"),
+        String(numberWords[phrase])
+      );
     }
 
-    if (
-      /500\s*(?:to|-|–)\s*1500|five hundred to fifteen hundred/i.test(value)
-    ) {
-      return "₹500–₹1500";
-    }
+    normalized = normalized.replace(
+      /(\d+(?:\.\d+)?)\s*k\b/gi,
+      (_, number) => String(Number(number) * 1000)
+    );
 
-    if (/1500\s*(?:to|-|–)\s*3000/i.test(value)) {
-      return "₹1500–₹3000";
-    }
+    normalized = normalized.replace(
+      /(\d+(?:\.\d+)?)\s*(?:thousand|हजार|हज़ार)/gi,
+      (_, number) => String(Number(number) * 1000)
+    );
 
-    if (
-      /above|over|more than|से ज्यादा|से अधिक/i.test(value) &&
-      /\b3000\b|three thousand|तीन हजार/i.test(value)
-    ) {
-      return "Above ₹3000";
-    }
+    normalized = normalized.replace(
+      /(\d+(?:\.\d+)?)\s*(?:hundred|सौ)/gi,
+      (_, number) => String(Number(number) * 100)
+    );
 
-    return "";
-  }
-
-  // -----------------------------
-  // CITY EXTRACTION
-  // -----------------------------
-
-  function extractCities(text) {
-    const cities = [
-      { regex: /\bnew delhi\b|नई दिल्ली/gi, name: "New Delhi" },
-      { regex: /\bdelhi\b|दिल्ली/gi, name: "New Delhi" },
-      { regex: /\blucknow\b|लखनऊ/gi, name: "Lucknow" },
-      { regex: /\bkanpur\b|कानपुर/gi, name: "Kanpur" },
-      { regex: /\bagra\b|आगरा/gi, name: "Agra" },
-      { regex: /\bjaipur\b|जयपुर/gi, name: "Jaipur" },
-      { regex: /\bvaranasi\b|वाराणसी/gi, name: "Varanasi" },
-      { regex: /\bpatna\b|पटना/gi, name: "Patna" },
-      { regex: /\bchandigarh\b|चंडीगढ़/gi, name: "Chandigarh" },
-      { regex: /\bmumbai\b|मुंबई/gi, name: "Mumbai" },
-      { regex: /\bkolkata\b|कोलकाता/gi, name: "Kolkata" },
-      { regex: /\bbengaluru\b|bangalore|बेंगलुरु/gi, name: "Bengaluru" },
-      { regex: /\bhyderabad\b|हैदराबाद/gi, name: "Hyderabad" },
-      { regex: /\bchennai\b|चेन्नई/gi, name: "Chennai" },
-      { regex: /\bgoa\b|गोवा/gi, name: "Goa" },
-      { regex: /\bdehradun\b|देहरादून/gi, name: "Dehradun" },
-      { regex: /\bbhopal\b|भोपाल/gi, name: "Bhopal" },
-      { regex: /\bindore\b|इंदौर/gi, name: "Indore" },
-      { regex: /\bmeerut\b|मेरठ/gi, name: "Meerut" },
-      { regex: /\bnoida\b|नोएडा/gi, name: "Noida" },
-      { regex: /\bgurgaon\b|gurugram|गुरुग्राम/gi, name: "Gurugram" },
+    const matches = [
+      ...normalized.matchAll(
+        /(?:₹|rs\.?\s*|rupees?\s*)?(\d+(?:\.\d+)?)/gi
+      ),
     ];
 
-    const matches = [];
+    const amounts = matches
+      .map((match) => Number(match[1]))
+      .filter(
+        (amount) =>
+          Number.isFinite(amount) &&
+          amount >= 50 &&
+          amount <= 1000000
+      );
 
-    cities.forEach((city) => {
-      const regex = new RegExp(city.regex.source, "gi");
-      let match;
+    if (!amounts.length) return "";
 
-      while ((match = regex.exec(text)) !== null) {
-        matches.push({
-          name: city.name,
-          index: match.index,
-          length: match[0].length,
-        });
-      }
-    });
+    if (amounts.length >= 2) {
+      const low = Math.min(...amounts);
+      const high = Math.max(...amounts);
 
-    matches.sort((a, b) => a.index - b.index || b.length - a.length);
+      return `₹${low}–₹${high}`;
+    }
 
-    const unique = [];
-    let lastEnd = -1;
+    const amount = amounts[0];
 
-    matches.forEach((city) => {
-      if (city.index >= lastEnd) {
-        unique.push(city);
-        lastEnd = city.index + city.length;
-      }
-    });
+    const isUnder =
+      /under|below|less than|within|upto|up to|maximum|max|not more than|कम|के अंदर|तक|तक का/i.test(
+        value
+      );
 
-    return unique;
+    const isAbove =
+      /above|over|more than|greater than|minimum|min|at least|से ज्यादा|से अधिक|ऊपर/i.test(
+        value
+      );
+
+    if (isUnder) return `Under ₹${amount}`;
+    if (isAbove) return `Above ₹${amount}`;
+
+    return `Under ₹${amount}`;
   }
 
-  // -----------------------------
+  // CITY EXTRACTION
+
+  function extractCities(text) {
+    const cleanPlace = (place) =>
+      place
+        .replace(
+          /\b(my train|the train|train|bus|journey|trip|travel|please|i need|i want|i have|and then|because|budget|under|below|within|less than|up to|upto|for|by|मेरा बजट|मुझे|और|क्योंकि)\b/gi,
+          ""
+        )
+        .replace(/\s+/g, " ")
+        .replace(/^[\s,.-]+|[\s,.-]+$/g, "")
+        .trim();
+
+    const stopWords =
+      String.raw`(?:my project|my budget|my train|i need|i want|i have|and then|because|budget|under|below|within|less than|up to|upto|for|by|please|मेरा बजट|मुझे|और|क्योंकि)`;
+
+    const patterns = [
+      {
+        regex: new RegExp(
+          String.raw`\b(?:reach|go to|travel to|head to|पहुंचना है|जाना है)\s+(.+?)\s+\bfrom\b\s+(.+?)(?=\s+${stopWords}\b|[,.!?]|$)`,
+          "i"
+        ),
+        reverse: true,
+      },
+      {
+        regex: new RegExp(
+          String.raw`\b(?:from|starting from|leaving from)\s+(.+?)\s+\b(?:to|towards)\b\s+(.+?)(?=\s+${stopWords}\b|[,.!?]|$)`,
+          "i"
+        ),
+        reverse: false,
+      },
+      {
+        regex: new RegExp(
+          String.raw`^\s*(.+?)\s+(?:to|->|→)\s+(.+?)(?=\s+${stopWords}\b|[,.!?]|$)`,
+          "i"
+        ),
+        reverse: false,
+      },
+    ];
+
+    for (const pattern of patterns) {
+      const match = text.match(pattern.regex);
+
+      if (!match) continue;
+
+      const first = cleanPlace(match[1]);
+      const second = cleanPlace(match[2]);
+
+      if (
+        first &&
+        second &&
+        first.length <= 50 &&
+        second.length <= 50
+      ) {
+        return pattern.reverse
+          ? [{ name: second }, { name: first }]
+          : [{ name: first }, { name: second }];
+      }
+    }
+
+    const fromMatch = text.match(
+      new RegExp(
+        String.raw`\bfrom\s+(.+?)(?=\s+(?:to|towards|${stopWords})\b|[,.!?]|$)`,
+        "i"
+      )
+    );
+
+    const toMatch = text.match(
+      new RegExp(
+        String.raw`\b(?:to|towards|reach)\s+(.+?)(?=\s+(?:from|${stopWords})\b|[,.!?]|$)`,
+        "i"
+      )
+    );
+
+    const result = [];
+
+    if (fromMatch) {
+      result.push({
+        name: cleanPlace(fromMatch[1]),
+        endpoint: "origin",
+      });
+    }
+
+    if (toMatch) {
+      result.push({
+        name: cleanPlace(toMatch[1]),
+        endpoint: "destination",
+      });
+    }
+
+    return result.filter((item) => item.name);
+  }
+
+  // UPDATE PENDING FIELD
+
+  function updatePendingField(field) {
+    pendingFieldRef.current = field;
+    setPendingField(field);
+  }
+
   // PROCESS USER MESSAGE
-  // -----------------------------
 
   function processUserMessage(rawText) {
     const text = rawText.trim();
@@ -239,69 +505,91 @@ const [historyError, setHistoryError] = useState("");
     let nextFrom = from;
     let nextTo = to;
     let nextBudget = budget;
+    let nextProblem = problem;
 
-    const currentPending = pendingField;
+    // Extract information from the complete message first.
+    // This prevents a full sentence from being treated only as a budget answer.
 
-    if (currentPending === "origin") {
+    const cities = extractCities(text);
+
+    if (cities.length >= 2) {
+      nextFrom = cities[0].name;
+      nextTo = cities[1].name;
+    } else if (cities.length === 1) {
+      if (cities[0].endpoint === "origin") {
+        nextFrom = cities[0].name;
+      } else if (cities[0].endpoint === "destination") {
+        nextTo = cities[0].name;
+      } else {
+        nextTo = cities[0].name;
+      }
+    }
+
+    // Detect disruption
+
+    if (
+      /missed connection|missed my train|train chhoot|ट्रेन छूट|कनेक्शन छूट/i.test(
+        lower
+      )
+    ) {
+      nextProblem = "Missed connection";
+    } else if (
+      /cancel|cancelled|canceled|रद्द|कैंसिल/i.test(lower)
+    ) {
+      nextProblem = "Cancelled train";
+    } else if (
+      /delay|delayed|late|लेट|देरी|देर से/i.test(lower)
+    ) {
+      nextProblem = "Delayed train";
+    }
+
+    // Detect budget
+
+    const detectedBudget = parseBudget(text);
+
+    if (detectedBudget) {
+      nextBudget = detectedBudget;
+    }
+
+    // Use pending field only when the message did not provide that detail.
+
+    const currentPending = pendingFieldRef.current;
+
+    if (currentPending === "origin" && cities.length === 0) {
       nextFrom = text;
-    } else if (currentPending === "destination") {
+    }
+
+    if (currentPending === "destination" && cities.length === 0) {
       nextTo = text;
-    } else if (currentPending === "budget") {
+    }
+
+    if (
+      currentPending === "budget" &&
+      !detectedBudget &&
+      cities.length === 0
+    ) {
       const parsed = parseBudget(text);
 
       if (!parsed) {
         askQuestion(
           voiceLanguage === "hi-IN"
-            ? "कृपया बजट बताएं, जैसे 500 रुपये से कम या कोई भी बजट।"
-            : "Please tell me your budget, for example under 500 rupees or any budget."
+            ? "कृपया अपना बजट बताएं, जैसे 500 रुपये से कम या 2000 रुपये।"
+            : "Please tell me your budget, for example under 500 rupees, 1500 rupees or 2000 rupees."
         );
+
         return;
       }
 
       nextBudget = parsed;
-    } else {
-      const cities = extractCities(text);
-
-      if (cities.length >= 2) {
-        const reverse = /\b(reach|go to|travel to|head to)\b/i.test(text);
-
-        nextFrom = reverse ? cities[1].name : cities[0].name;
-        nextTo = reverse ? cities[0].name : cities[1].name;
-      } else if (cities.length === 1) {
-        if (/\b(from|starting|leaving)\b|से शुरू|से जाना/i.test(text)) {
-          nextFrom = cities[0].name;
-        } else if (
-          /\b(to|reach|destination)\b|पहुंचना|जाना है/i.test(text)
-        ) {
-          nextTo = cities[0].name;
-        } else {
-          nextTo = cities[0].name;
-        }
-      }
-
-      if (
-        /missed connection|missed my train|train chhoot|ट्रेन छूट|कनेक्शन छूट/i.test(lower)
-      ) {
-        setProblem("Missed connection");
-      } else if (/cancel|cancelled|canceled|रद्द|कैंसिल/i.test(lower)) {
-        setProblem("Cancelled train");
-      } else if (/delay|delayed|late|लेट|देरी|देर से/i.test(lower)) {
-        setProblem("Delayed train");
-      }
-
-      const detectedBudget = parseBudget(text);
-
-      if (detectedBudget) {
-        nextBudget = detectedBudget;
-      }
     }
 
     setFrom(nextFrom);
     setTo(nextTo);
     setBudget(nextBudget);
+    setProblem(nextProblem);
 
     if (!nextFrom) {
-      setPendingField("origin");
+      updatePendingField("origin");
 
       askQuestion(
         voiceLanguage === "hi-IN"
@@ -313,7 +601,7 @@ const [historyError, setHistoryError] = useState("");
     }
 
     if (!nextTo) {
-      setPendingField("destination");
+      updatePendingField("destination");
 
       askQuestion(
         voiceLanguage === "hi-IN"
@@ -325,7 +613,7 @@ const [historyError, setHistoryError] = useState("");
     }
 
     if (!nextBudget) {
-      setPendingField("budget");
+      updatePendingField("budget");
 
       askQuestion(
         voiceLanguage === "hi-IN"
@@ -336,7 +624,10 @@ const [historyError, setHistoryError] = useState("");
       return;
     }
 
-    setPendingField("");
+    updatePendingField("");
+
+    autoListenRef.current = false;
+    setAutoVoiceActive(false);
 
     askQuestion(
       voiceLanguage === "hi-IN"
@@ -345,68 +636,412 @@ const [historyError, setHistoryError] = useState("");
     );
   }
 
-  // -----------------------------
-  // VOICE INPUT
-  // -----------------------------
+  // AUTOMATIC SILENCE DETECTION
 
-  function startVoiceInput() {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setVoiceError(
-        "Voice recognition is not supported. Please use Chrome."
-      );
-      return;
-    }
-
-    setVoiceError("");
-    setVoiceText("");
-
-    const recognition = new SpeechRecognition();
-
-    recognition.lang = voiceLanguage;
-    recognition.continuous = false;
-    recognition.interimResults = false;
-
-    recognition.onstart = () => {
-      setVoiceStatus("listening");
-    };
-
-    recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      processUserMessage(transcript);
-    };
-
-    recognition.onerror = (event) => {
-      setVoiceStatus("idle");
-
-      if (event.error === "not-allowed") {
-        setVoiceError("Please allow microphone access in Chrome.");
-      } else if (event.error === "no-speech") {
-        setVoiceError("No speech detected. Please try again.");
-      } else {
-        setVoiceError("Unable to capture your voice. Please try again.");
-      }
-    };
-
-    recognition.onend = () => {
-      setVoiceStatus((current) =>
-        current === "listening" ? "idle" : current
-      );
-    };
-
+  async function monitorSilence(stream, generation) {
     try {
-      recognition.start();
-    } catch {
-      setVoiceStatus("idle");
-      setVoiceError("Microphone could not start. Please try again.");
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+      if (!AudioContextClass) {
+        throw new Error("Audio monitoring is not supported.");
+      }
+
+      const audioContext = new AudioContextClass();
+
+      audioContextRef.current = audioContext;
+
+      await audioContext.resume();
+
+      if (
+        !autoListenRef.current ||
+        generation !== recordingGenerationRef.current
+      ) {
+        await audioContext.close();
+        return;
+      }
+
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.25;
+
+      source.connect(analyser);
+
+      analyserRef.current = analyser;
+
+      const data = new Uint8Array(analyser.fftSize);
+
+      speechDetectedRef.current = false;
+      lastAudioTimeRef.current = Date.now();
+
+      function checkAudio() {
+        if (
+          !autoListenRef.current ||
+          generation !== recordingGenerationRef.current ||
+          !mediaRecorderRef.current ||
+          mediaRecorderRef.current.state !== "recording"
+        ) {
+          return;
+        }
+
+        analyser.getByteTimeDomainData(data);
+
+        let sum = 0;
+
+        for (let i = 0; i < data.length; i++) {
+          const normalized = (data[i] - 128) / 128;
+          sum += normalized * normalized;
+        }
+
+        const rms = Math.sqrt(sum / data.length);
+
+        if (rms > 0.025) {
+          speechDetectedRef.current = true;
+          lastAudioTimeRef.current = Date.now();
+        }
+
+        const silenceDuration =
+          Date.now() - lastAudioTimeRef.current;
+
+        if (
+          speechDetectedRef.current &&
+          silenceDuration >= 1500
+        ) {
+          finishVoiceRecording();
+          return;
+        }
+
+        if (
+          !speechDetectedRef.current &&
+          Date.now() - lastAudioTimeRef.current > 15000
+        ) {
+          setVoiceError(
+            "I couldn't hear anything. Please speak closer to your microphone."
+          );
+
+          stopVoiceConversation();
+          return;
+        }
+
+        animationFrameRef.current =
+          requestAnimationFrame(checkAudio);
+      }
+
+      animationFrameRef.current =
+        requestAnimationFrame(checkAudio);
+
+    } catch (err) {
+      console.error("Audio Monitor Error:", err);
+
+      setVoiceError(
+        "Unable to monitor microphone audio. Please try again."
+      );
+
+      stopVoiceConversation();
     }
   }
 
-  // -----------------------------
+  // UPLOAD AUDIO TO GROQ BACKEND
+
+  async function uploadRecording(blob, mimeType) {
+    if (!blob || blob.size === 0) {
+      setVoiceStatus("idle");
+      setVoiceError("No audio was recorded. Please try again.");
+
+      if (autoListenRef.current && pendingFieldRef.current) {
+        setTimeout(() => {
+          if (autoListenRef.current) startVoiceInput();
+        }, 1000);
+      }
+
+      return;
+    }
+
+    setVoiceStatus("transcribing");
+    setVoiceError("");
+    setVoiceInterim("");
+
+    try {
+      const formData = new FormData();
+
+      let extension = "webm";
+
+      if (mimeType.includes("mp4")) {
+        extension = "mp4";
+      } else if (mimeType.includes("ogg")) {
+        extension = "ogg";
+      } else if (mimeType.includes("wav")) {
+        extension = "wav";
+      }
+
+      formData.append(
+        "audio",
+        blob,
+        `safarsaathi-recording.${extension}`
+      );
+
+      const response = await fetch(`${API_BASE}/api/transcribe`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Speech recognition failed."
+        );
+      }
+
+      const recognisedText = data.text?.trim();
+
+      if (!recognisedText) {
+        throw new Error("No speech could be recognised.");
+      }
+
+      setVoiceText(recognisedText);
+      setVoiceStatus("idle");
+
+      processUserMessage(recognisedText);
+
+    } catch (err) {
+      console.error("Transcription Error:", err);
+
+      setVoiceStatus("idle");
+      setVoiceError(
+        err.message ||
+          "Unable to recognise your speech. Please try again."
+      );
+
+      autoListenRef.current = false;
+      setAutoVoiceActive(false);
+    }
+  }
+
+  // START RECORDING
+
+  async function startVoiceInput() {
+    if (
+      startInProgressRef.current ||
+      mediaRecorderRef.current
+    ) {
+      return;
+    }
+
+    if (!autoListenRef.current) return;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVoiceError(
+        "Microphone access is unavailable. Use Chrome on localhost or a secure HTTPS website."
+      );
+
+      autoListenRef.current = false;
+      setAutoVoiceActive(false);
+      return;
+    }
+
+    if (!window.MediaRecorder) {
+      setVoiceError(
+        "Audio recording is not supported. Please update Chrome."
+      );
+
+      autoListenRef.current = false;
+      setAutoVoiceActive(false);
+      return;
+    }
+
+    startInProgressRef.current = true;
+
+    setVoiceError("");
+    setVoiceText("");
+    setVoiceInterim("");
+
+    recordingCancelledRef.current = false;
+
+    const generation = ++recordingGenerationRef.current;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+
+      if (
+        !autoListenRef.current ||
+        generation !== recordingGenerationRef.current
+      ) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      let options = {};
+
+      if (
+        MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ) {
+        options = {
+          mimeType: "audio/webm;codecs=opus",
+        };
+      } else if (MediaRecorder.isTypeSupported("audio/webm")) {
+        options = {
+          mimeType: "audio/webm",
+        };
+      }
+
+      const recorder = new MediaRecorder(stream, options);
+
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstart = () => {
+        setVoiceStatus("listening");
+      };
+
+      recorder.onerror = (event) => {
+        console.error("MediaRecorder Error:", event.error);
+
+        recordingGenerationRef.current++;
+        recordingCancelledRef.current = true;
+
+        setVoiceError("Microphone recording failed. Please try again.");
+
+        autoListenRef.current = false;
+        setAutoVoiceActive(false);
+        setVoiceStatus("idle");
+
+        cleanupAudioMonitor();
+        stopMicrophoneTracks();
+
+        mediaRecorderRef.current = null;
+      };
+
+      recorder.onstop = async () => {
+        const chunks = audioChunksRef.current;
+        const mimeType = recorder.mimeType || "audio/webm";
+
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = null;
+
+        cleanupAudioMonitor();
+        stopMicrophoneTracks();
+
+        if (
+          recordingCancelledRef.current ||
+          !autoListenRef.current
+        ) {
+          setVoiceStatus("idle");
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, {
+          type: mimeType,
+        });
+
+        await uploadRecording(audioBlob, mimeType);
+      };
+
+      recorder.start();
+
+      startInProgressRef.current = false;
+
+      monitorSilence(stream, generation);
+
+    } catch (err) {
+      console.error("Microphone Error:", err);
+
+      cleanupAudioMonitor();
+      stopMicrophoneTracks();
+
+      mediaRecorderRef.current = null;
+
+      setVoiceStatus("idle");
+
+      autoListenRef.current = false;
+      setAutoVoiceActive(false);
+
+      if (err.name === "NotAllowedError") {
+        setVoiceError(
+          "Microphone permission denied. Allow microphone access in Chrome site settings."
+        );
+      } else if (err.name === "NotFoundError") {
+        setVoiceError("No microphone was found on this device.");
+      } else {
+        setVoiceError(
+          "Unable to start recording. Please check your microphone."
+        );
+      }
+
+    } finally {
+      startInProgressRef.current = false;
+    }
+  }
+
+  // AUTOMATICALLY FINISH RECORDING
+
+  function finishVoiceRecording() {
+    const recorder = mediaRecorderRef.current;
+
+    if (!recorder || recorder.state === "inactive") {
+      return;
+    }
+
+    cleanupAudioMonitor();
+
+    try {
+      recorder.stop();
+    } catch (err) {
+      console.error("Recording Stop Error:", err);
+      setVoiceError("Unable to finish recording.");
+      stopVoiceConversation();
+    }
+  }
+
+  // STOP VOICE CONVERSATION
+
+  function stopVoiceConversation() {
+    autoListenRef.current = false;
+    recordingCancelledRef.current = true;
+
+    setAutoVoiceActive(false);
+
+    window.speechSynthesis?.cancel();
+
+    recordingGenerationRef.current++;
+
+    cleanupAudioMonitor();
+
+    const recorder = mediaRecorderRef.current;
+
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        // Already stopped.
+      }
+    }
+
+    stopMicrophoneTracks();
+
+    mediaRecorderRef.current = null;
+
+    setVoiceStatus("idle");
+    setVoiceInterim("");
+  }
+
   // SPOKEN RECOMMENDATION
-  // -----------------------------
 
   function speakRecommendation(item, total) {
     const hours = Math.floor(item.duration / 60);
@@ -448,35 +1083,47 @@ const [historyError, setHistoryError] = useState("");
 
     speakText(response);
   }
-// -----------------------------
-// FETCH JOURNEY HISTORY
-// -----------------------------
 
-async function fetchJourneyHistory() {
-  setHistoryLoading(true);
-  setHistoryError("");
+  // FETCH JOURNEY HISTORY — MAXIMUM 5
 
-  try {
-    const response = await fetch(
-      "http://127.0.0.1:8000/api/journeys"
-    );
+  async function fetchJourneyHistory() {
+    setHistoryLoading(true);
+    setHistoryError("");
 
-    if (!response.ok) {
-      throw new Error("Unable to fetch journey history.");
+    try {
+      const response = await fetch(`${API_BASE}/api/journeys`);
+
+      if (!response.ok) {
+        throw new Error("Unable to fetch journey history.");
+      }
+
+      const data = await response.json();
+
+      const journeys = Array.isArray(data.journeys)
+        ? data.journeys
+        : [];
+
+      const recentJourneys = [...journeys]
+        .sort((a, b) => {
+          const dateA = new Date(a.created_at || 0).getTime();
+          const dateB = new Date(b.created_at || 0).getTime();
+
+          return dateB - dateA;
+        })
+        .slice(0, MAX_HISTORY);
+
+      setJourneyHistory(recentJourneys);
+
+    } catch (err) {
+      console.error("History API Error:", err);
+      setHistoryError("Unable to load your journey history.");
+
+    } finally {
+      setHistoryLoading(false);
     }
-
-    const data = await response.json();
-    setJourneyHistory(data.journeys || []);
-  } catch (err) {
-    console.error("History API Error:", err);
-    setHistoryError("Unable to load your journey history.");
-  } finally {
-    setHistoryLoading(false);
   }
-}
-  // -----------------------------
-  // BACKEND API CONNECTION
-  // -----------------------------
+
+  // RECOMMENDATION API
 
   async function handleSearch(e) {
     e.preventDefault();
@@ -500,15 +1147,15 @@ async function fetchJourneyHistory() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/recommendations",
+        `${API_BASE}/api/recommendations`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            origin: from,
-            destination: to,
+            origin: from.trim(),
+            destination: to.trim(),
             problem,
             budget,
           }),
@@ -528,29 +1175,34 @@ async function fetchJourneyHistory() {
       const recommendations = data.recommendations || [];
 
       setResults(recommendations);
-      setResults(recommendations);
       setMessage(data.message || "");
 
+      await fetchJourneyHistory();
+
       if (recommendations.length > 0) {
-        speakRecommendation(recommendations[0], recommendations.length);
+        speakRecommendation(
+          recommendations[0],
+          recommendations.length
+        );
       }
+
     } catch (err) {
       console.error("API Error:", err);
 
       setError(
         "Unable to connect to SafarSaathi. Please check that the backend is running."
       );
+
     } finally {
       setLoading(false);
     }
   }
 
-  // -----------------------------
   // MAIN UI
-  // -----------------------------
 
   return (
     <div className={`app ${darkMode ? "dark-mode" : "light-mode"}`}>
+
       {/* NAVIGATION */}
 
       <nav className="navbar">
@@ -575,8 +1227,12 @@ async function fetchJourneyHistory() {
             type="button"
             className="theme-toggle"
             onClick={() => setDarkMode((previous) => !previous)}
-            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={
+              darkMode ? "Switch to light mode" : "Switch to dark mode"
+            }
+            title={
+              darkMode ? "Switch to light mode" : "Switch to dark mode"
+            }
           >
             {darkMode ? <Sun size={19} /> : <Moon size={19} />}
             <span>{darkMode ? "Light mode" : "Dark mode"}</span>
@@ -591,7 +1247,8 @@ async function fetchJourneyHistory() {
       </nav>
 
       <main id="home">
-        {/* HERO SECTION */}
+
+        {/* HERO */}
 
         <section className="hero">
           <div className="hero-content">
@@ -682,6 +1339,7 @@ async function fetchJourneyHistory() {
           </div>
 
           <form className="travel-form" onSubmit={handleSearch}>
+
             {/* VOICE INPUT */}
 
             <div className="voice-input-area">
@@ -691,7 +1349,11 @@ async function fetchJourneyHistory() {
                 className="voice-language"
                 value={voiceLanguage}
                 onChange={(e) => setVoiceLanguage(e.target.value)}
-                disabled={voiceStatus === "listening"}
+                disabled={
+                  voiceStatus === "listening" ||
+                  voiceStatus === "transcribing" ||
+                  voiceStatus === "speaking"
+                }
               >
                 <option value="en-IN">English</option>
                 <option value="hi-IN">हिन्दी</option>
@@ -700,20 +1362,48 @@ async function fetchJourneyHistory() {
               <button
                 type="button"
                 className="voice-button"
-                onClick={startVoiceInput}
-                disabled={voiceStatus === "listening"}
+                onClick={() => {
+                  if (autoVoiceActive) {
+                    stopVoiceConversation();
+                  } else {
+                    autoListenRef.current = true;
+                    recordingCancelledRef.current = false;
+
+                    setAutoVoiceActive(true);
+                    setVoiceError("");
+
+                    startVoiceInput();
+                  }
+                }}
               >
                 <Mic size={20} />
 
-                {voiceStatus === "listening"
-                  ? "Listening... Speak now"
-                  : "Tell SafarSaathi what happened"}
+                {autoVoiceActive
+                  ? "Stop voice conversation"
+                  : "Start voice conversation"}
               </button>
 
-              {voiceText && (
-                <p className="voice-transcript">
-                  <strong>You said:</strong> {voiceText}
+              {autoVoiceActive && (
+                <p className="voice-status-text">
+                  {voiceStatus === "listening"
+                    ? "Listening... Speak naturally."
+                    : voiceStatus === "transcribing"
+                      ? "Understanding your speech..."
+                      : voiceStatus === "speaking"
+                        ? "SafarSaathi is speaking..."
+                        : "Voice conversation is active."}
                 </p>
+              )}
+
+              {(voiceText || voiceInterim) && (
+                <div className="voice-transcript">
+                  <strong>What I heard:</strong>
+
+                  <p>
+                    {voiceText}
+                    {voiceInterim ? ` ${voiceInterim}` : ""}
+                  </p>
+                </div>
               )}
 
               {voiceError && (
@@ -783,6 +1473,14 @@ async function fetchJourneyHistory() {
               </div>
             )}
 
+            {/* CITY SUGGESTIONS */}
+
+            <datalist id="supported-cities">
+              {supportedCities.map((city) => (
+                <option key={city} value={city} />
+              ))}
+            </datalist>
+
             {/* JOURNEY FORM */}
 
             <div className="form-grid">
@@ -792,11 +1490,17 @@ async function fetchJourneyHistory() {
                 </label>
 
                 <input
+                  list="supported-cities"
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
                   placeholder="Enter starting city"
+                  autoComplete="off"
                   required
                 />
+
+                {citiesLoading && (
+                  <small>Loading city suggestions...</small>
+                )}
               </div>
 
               <div className="field">
@@ -805,9 +1509,11 @@ async function fetchJourneyHistory() {
                 </label>
 
                 <input
+                  list="supported-cities"
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                   placeholder="Enter destination city"
+                  autoComplete="off"
                   required
                 />
               </div>
@@ -838,29 +1544,43 @@ async function fetchJourneyHistory() {
                   onChange={(e) => setBudget(e.target.value)}
                 >
                   <option value="">Select your budget</option>
-                  <option>Any budget</option>
-                  <option>Under ₹500</option>
-                  <option>₹500–₹1500</option>
-                  <option>₹1500–₹3000</option>
-                  <option>Above ₹3000</option>
+
+                  {budget &&
+                    ![
+                      "Any budget",
+                      "Under ₹500",
+                      "₹500–₹1500",
+                      "₹1500–₹3000",
+                      "Above ₹3000",
+                    ].includes(budget) && (
+                      <option value={budget}>{budget}</option>
+                    )}
+
+                  <option value="Any budget">Any budget</option>
+                  <option value="Under ₹500">Under ₹500</option>
+                  <option value="₹500–₹1500">₹500–₹1500</option>
+                  <option value="₹1500–₹3000">₹1500–₹3000</option>
+                  <option value="Above ₹3000">Above ₹3000</option>
                 </select>
               </div>
             </div>
 
-            {/* SEARCH BUTTON */}
+            {/* SEARCH */}
 
             <button
               className="search-button"
               type="submit"
               disabled={loading}
             >
-              {loading ? "Finding alternatives..." : "Find My Alternatives"}
+              {loading
+                ? "Finding alternatives..."
+                : "Find My Alternatives"}
 
               <ArrowRight size={19} />
             </button>
           </form>
 
-          {/* ERROR MESSAGE */}
+          {/* ERROR */}
 
           {error && (
             <div className="status-message error">
@@ -1003,64 +1723,77 @@ async function fetchJourneyHistory() {
             </div>
           )}
         </section>
-{/* JOURNEY HISTORY */}
 
-<section className="history-section" id="history">
-  <div className="section-heading">
-    <span>YOUR TRAVEL ACTIVITY</span>
-    <h2>Recent Journeys</h2>
-    <p>Your previously searched journeys, saved securely.</p>
-  </div>
+        {/* JOURNEY HISTORY */}
 
-  <div className="history-container">
-    <div className="history-header">
-      <strong>Journey History</strong>
+        <section className="history-section" id="history">
+          <div className="section-heading">
+            <span>YOUR TRAVEL ACTIVITY</span>
+            <h2>Recent Journeys</h2>
+            <p>
+              Showing your 5 most recent searched journeys.
+            </p>
+          </div>
 
-      <button
-        type="button"
-        onClick={fetchJourneyHistory}
-        disabled={historyLoading}
-      >
-        {historyLoading ? "Refreshing..." : "Refresh"}
-      </button>
-    </div>
+          <div className="history-container">
+            <div className="history-header">
+              <strong>
+                Journey History ({journeyHistory.length}/{MAX_HISTORY})
+              </strong>
 
-    {historyError && (
-      <p className="history-error">{historyError}</p>
-    )}
-
-    {historyLoading && journeyHistory.length === 0 ? (
-      <p>Loading your journeys...</p>
-    ) : journeyHistory.length === 0 ? (
-      <p>No saved journeys yet. Search for a journey to get started.</p>
-    ) : (
-      <div className="history-list">
-        {journeyHistory.map((journey) => (
-          <article className="history-card" key={journey._id}>
-            <div className="history-route">
-              <MapPin size={17} />
-              <strong>{journey.origin}</strong>
-              <ArrowRight size={16} />
-              <strong>{journey.destination}</strong>
+              <button
+                type="button"
+                onClick={fetchJourneyHistory}
+                disabled={historyLoading}
+              >
+                {historyLoading ? "Refreshing..." : "Refresh"}
+              </button>
             </div>
 
-            <p>
-              <strong>Problem:</strong> {journey.problem}
-            </p>
+            {historyError && (
+              <p className="history-error">{historyError}</p>
+            )}
 
-            <p>
-              <strong>Budget:</strong> {journey.budget}
-            </p>
+            {historyLoading && journeyHistory.length === 0 ? (
+              <p>Loading your journeys...</p>
+            ) : journeyHistory.length === 0 ? (
+              <p>
+                No saved journeys yet. Search for a journey to get started.
+              </p>
+            ) : (
+              <div className="history-list">
+                {journeyHistory.slice(0, MAX_HISTORY).map((journey) => (
+                  <article
+                    className="history-card"
+                    key={journey._id}
+                  >
+                    <div className="history-route">
+                      <MapPin size={17} />
+                      <strong>{journey.origin}</strong>
+                      <ArrowRight size={16} />
+                      <strong>{journey.destination}</strong>
+                    </div>
 
-            <small>
-              {new Date(journey.created_at).toLocaleString("en-IN")}
-            </small>
-          </article>
-        ))}
-      </div>
-    )}
-  </div>
-</section>
+                    <p>
+                      <strong>Problem:</strong> {journey.problem}
+                    </p>
+
+                    <p>
+                      <strong>Budget:</strong> {journey.budget}
+                    </p>
+
+                    <small>
+                      {journey.created_at
+                        ? new Date(journey.created_at).toLocaleString("en-IN")
+                        : "Date unavailable"}
+                    </small>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* VOICE SECTION */}
 
         <section className="voice-section">

@@ -1,167 +1,375 @@
 
+/* =====================================
+   SAFARSAATHI — OCEAN VOICE VISUALIZER
+===================================== */
+
 .ocean-scene {
+  --ocean-primary: #16865a;
+  --ocean-secondary: #36c58b;
+  --ocean-light: #a7f3d0;
+
+  position: relative;
+  width: 100%;
+  min-height: 260px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 35px 15px;
-  position: relative;
-  animation: orbAppear 0.5s ease-out;
+  gap: 20px;
+  padding: 25px 15px;
+  overflow: hidden;
+  animation: oceanAppear 0.5s ease both;
 }
 
-.ocean-orb {
-  position: relative;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  overflow: hidden;
-  isolation: isolate;
-  background:
-    radial-gradient(circle at 35% 25%, #176c9c, transparent 45%),
-    linear-gradient(160deg, #031b36, #07517d 55%, #02152e);
-  border: 2px solid rgba(133, 228, 255, 0.75);
-  box-shadow:
-    0 0 20px rgba(0, 190, 255, 0.35),
-    0 0 65px rgba(0, 160, 255, 0.25),
-    inset 0 0 30px rgba(150, 230, 255, 0.15);
+.dark-mode .ocean-scene {
+  --ocean-primary: #20a875;
+  --ocean-secondary: #36c58b;
+  --ocean-light: #a7f3d0;
 }
+
+@keyframes oceanAppear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =====================================
+   HALO
+===================================== */
 
 .ocean-halo {
   position: absolute;
-  width: 290px;
-  height: 290px;
+  width: 210px;
+  height: 210px;
   border-radius: 50%;
-  background: #00c8ff;
-  filter: blur(65px);
-  opacity: 0.25;
+  background: radial-gradient(
+    circle,
+    rgba(54, 197, 139, 0.24) 0%,
+    rgba(54, 197, 139, 0.10) 45%,
+    transparent 72%
+  );
+  filter: blur(15px);
+  animation: haloPulse 3s ease-in-out infinite;
 }
+
+@keyframes haloPulse {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+}
+
+/* =====================================
+   MAIN ORB
+===================================== */
+
+.ocean-orb {
+  position: relative;
+  z-index: 1;
+  width: 165px;
+  height: 165px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 25%,
+    #b6f4d7 0%,
+    #42c994 24%,
+    #16865a 65%,
+    #07543c 100%
+  );
+  box-shadow:
+    0 0 20px rgba(54, 197, 139, 0.35),
+    0 0 55px rgba(54, 197, 139, 0.2),
+    inset -12px -15px 25px rgba(0, 50, 35, 0.3),
+    inset 8px 8px 22px rgba(255, 255, 255, 0.35);
+  animation: orbFloat 4s ease-in-out infinite;
+  transform: translateZ(0);
+}
+
+@keyframes orbFloat {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.025);
+  }
+}
+
+/* =====================================
+   OCEAN DEPTH
+===================================== */
 
 .ocean-depth {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse at 70% 75%, #087caa, transparent 50%),
-    linear-gradient(180deg, transparent, #031a42);
+  border-radius: 50%;
+  background: linear-gradient(
+    160deg,
+    transparent 20%,
+    rgba(0, 65, 48, 0.2) 65%,
+    rgba(0, 40, 30, 0.55) 100%
+  );
+  z-index: 1;
 }
+
+/* =====================================
+   WAVES
+===================================== */
 
 .ocean-surface {
   position: absolute;
-  width: 150%;
-  left: -25%;
-  height: 100%;
-  border-radius: 44%;
+  left: -35%;
+  width: 170%;
+  height: 75%;
+  border-radius: 43%;
   transform-origin: center;
-  filter: blur(1px);
+  will-change: transform;
 }
 
 .surface-back {
-  top: 40%;
+  top: 43%;
   background: linear-gradient(
-    180deg,
-    rgba(85, 222, 242, 0.9),
-    rgba(8, 116, 184, 0.9) 40%,
-    rgba(3, 43, 100, 0.95)
+    135deg,
+    rgba(190, 255, 226, 0.75),
+    rgba(54, 197, 139, 0.5)
   );
-  animation: waveBack 7s ease-in-out infinite alternate;
+  animation: waveBack 5s linear infinite;
+  opacity: 0.55;
+  z-index: 2;
 }
 
 .surface-middle {
-  top: 48%;
+  top: 52%;
   background: linear-gradient(
-    180deg,
-    rgba(170, 247, 250, 0.9),
-    rgba(17, 178, 216, 0.95) 30%,
-    rgba(0, 91, 166, 0.98)
+    135deg,
+    rgba(130, 240, 190, 0.9),
+    rgba(22, 134, 90, 0.8)
   );
-  animation: waveMiddle 5s ease-in-out infinite alternate;
+  animation: waveMiddle 3.8s linear infinite;
+  z-index: 3;
 }
 
 .surface-front {
-  top: 57%;
+  top: 62%;
   background: linear-gradient(
-    180deg,
-    rgba(86, 218, 237, 0.95),
-    rgba(0, 120, 194, 0.95) 40%,
-    #032b64
+    135deg,
+    rgba(8, 100, 68, 0.95),
+    rgba(5, 65, 48, 0.95)
   );
-  animation: waveFront 4s ease-in-out infinite alternate;
+  animation: waveFront 3s linear infinite;
+  z-index: 4;
 }
+
+@keyframes waveBack {
+  0% {
+    transform: translateX(-5%) rotate(0deg);
+  }
+  50% {
+    transform: translateX(5%) rotate(180deg);
+  }
+  100% {
+    transform: translateX(-5%) rotate(360deg);
+  }
+}
+
+@keyframes waveMiddle {
+  0% {
+    transform: translateX(5%) rotate(0deg);
+  }
+  50% {
+    transform: translateX(-5%) rotate(-180deg);
+  }
+  100% {
+    transform: translateX(5%) rotate(-360deg);
+  }
+}
+
+@keyframes waveFront {
+  0% {
+    transform: translateX(-4%) rotate(0deg);
+  }
+  50% {
+    transform: translateX(4%) rotate(180deg);
+  }
+  100% {
+    transform: translateX(-4%) rotate(360deg);
+  }
+}
+
+/* =====================================
+   FOAM / WAVE DETAILS
+===================================== */
 
 .foam {
   position: absolute;
-  top: 0;
+  top: 8px;
   left: 10%;
   width: 80%;
-  height: 12px;
+  height: 3px;
   border-radius: 50%;
-  background: rgba(218, 255, 255, 0.75);
-  filter: blur(7px);
+  background: rgba(220, 255, 240, 0.8);
+  filter: blur(2px);
 }
 
 .foam-back {
-  opacity: 0.65;
+  animation: foamMove 4s ease-in-out infinite;
 }
 
 .foam-middle {
-  opacity: 0.8;
-  filter: blur(5px);
+  animation: foamMove 3s ease-in-out infinite reverse;
 }
 
 .foam-front {
-  opacity: 0.55;
-  filter: blur(8px);
+  animation: foamMove 2.5s ease-in-out infinite;
 }
+
+@keyframes foamMove {
+  0%, 100% {
+    transform: translateX(-8px) scaleX(0.8);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateX(8px) scaleX(1.15);
+    opacity: 0.9;
+  }
+}
+
+/* =====================================
+   LIGHT REFLECTION
+===================================== */
 
 .ocean-reflection {
   position: absolute;
   z-index: 5;
   top: 12%;
-  left: 12%;
-  width: 55%;
-  height: 28%;
+  left: 18%;
+  width: 65%;
+  height: 24%;
   border-radius: 50%;
   background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.3),
-    transparent 75%
+    180deg,
+    rgba(255, 255, 255, 0.35),
+    transparent
   );
-  filter: blur(9px);
-  transform: rotate(-30deg);
+  filter: blur(8px);
+  transform: rotate(-25deg);
+  animation: reflectionMove 4s ease-in-out infinite;
 }
+
+@keyframes reflectionMove {
+  0%, 100% {
+    opacity: 0.45;
+    transform: translateX(-3px) rotate(-25deg);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(5px) rotate(-20deg);
+  }
+}
+
+/* =====================================
+   GLASS EFFECT
+===================================== */
 
 .orb-glass {
   position: absolute;
-  z-index: 6;
   inset: 0;
+  z-index: 6;
+  border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 50%;
-  background:
-    linear-gradient(
-      140deg,
-      rgba(255,255,255,0.22),
-      transparent 25%,
-      transparent 70%,
-      rgba(255,255,255,0.08)
-    );
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.13),
+    transparent 45%,
+    rgba(0, 40, 30, 0.12)
+  );
   box-shadow:
-    inset 8px 8px 20px rgba(255,255,255,0.12),
-    inset -8px -10px 25px rgba(0,0,0,0.25);
+    inset 3px 3px 12px rgba(255, 255, 255, 0.22),
+    inset -5px -5px 15px rgba(0, 0, 0, 0.15);
 }
+
+/* =====================================
+   CAPTION
+===================================== */
 
 .ocean-caption {
   position: relative;
-  z-index: 8;
-  color: #62dfff;
-  font-size: 15px;
-  font-weight: 600;
-  margin-top: 24px;
-  letter-spacing: 0.4px;
+  z-index: 2;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  animation: captionPulse 2s ease-in-out infinite;
 }
 
+@keyframes captionPulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* =====================================
+   LISTENING STATE
+===================================== */
+
+.ocean-scene.listening .ocean-orb {
+  animation: listeningOrb 2.5s ease-in-out infinite;
+}
+
+.ocean-scene.listening .ocean-halo {
+  animation-duration: 2s;
+}
+
+.ocean-scene.listening .surface-back {
+  animation-duration: 6s;
+}
+
+.ocean-scene.listening .surface-middle {
+  animation-duration: 4.5s;
+}
+
+.ocean-scene.listening .surface-front {
+  animation-duration: 3.5s;
+}
+
+@keyframes listeningOrb {
+  0%, 100% {
+    transform: scale(0.97);
+    box-shadow: 0 0 25px rgba(54, 197, 139, 0.3);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 55px rgba(54, 197, 139, 0.55);
+  }
+}
+
+.ocean-scene.listening .ocean-caption {
+  color: var(--green);
+}
+
+/* =====================================
+   SPEAKING STATE
+===================================== */
+
 .ocean-scene.speaking .ocean-orb {
-  box-shadow:
-    0 0 30px rgba(0, 210, 255, 0.5),
-    0 0 85px rgba(0, 170, 255, 0.4),
-    inset 0 0 30px rgba(150, 230, 255, 0.2);
+  animation: speakingOrb 1.2s ease-in-out infinite;
+}
+
+.ocean-scene.speaking .ocean-halo {
+  animation-duration: 1.3s;
 }
 
 .ocean-scene.speaking .surface-back {
@@ -169,53 +377,63 @@
 }
 
 .ocean-scene.speaking .surface-middle {
-  animation-duration: 2.5s;
+  animation-duration: 2.2s;
 }
 
 .ocean-scene.speaking .surface-front {
-  animation-duration: 2s;
+  animation-duration: 1.7s;
 }
 
-@keyframes waveBack {
-  from { transform: translateX(-5%) rotate(-8deg); }
-  to { transform: translateX(5%) rotate(8deg); }
-}
-
-@keyframes waveMiddle {
-  from { transform: translateX(4%) rotate(8deg); }
-  to { transform: translateX(-4%) rotate(-8deg); }
-}
-
-@keyframes waveFront {
-  from { transform: translateX(-3%) rotate(-5deg); }
-  to { transform: translateX(3%) rotate(5deg); }
-}
-
-@keyframes orbAppear {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
+@keyframes speakingOrb {
+  0%, 100% {
+    transform: scale(0.96);
   }
-  to {
-    opacity: 1;
-    transform: scale(1);
+  50% {
+    transform: scale(1.09);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ocean-surface {
-    animation: none !important;
-  }
+.ocean-scene.speaking .ocean-caption {
+  color: var(--green);
 }
 
-@media (max-width: 480px) {
+/* =====================================
+   MOBILE RESPONSIVENESS
+===================================== */
+
+@media (max-width: 600px) {
+  .ocean-scene {
+    min-height: 225px;
+    padding: 18px 10px;
+  }
+
   .ocean-orb {
-    width: 220px;
-    height: 220px;
+    width: 140px;
+    height: 140px;
   }
 
   .ocean-halo {
-    width: 250px;
-    height: 250px;
+    width: 180px;
+    height: 180px;
+  }
+
+  .ocean-caption {
+    font-size: 12px;
+  }
+}
+
+/* =====================================
+   ACCESSIBILITY
+===================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .ocean-scene,
+  .ocean-halo,
+  .ocean-orb,
+  .ocean-surface,
+  .foam,
+  .ocean-reflection,
+  .ocean-caption {
+    animation: none !important;
   }
 }

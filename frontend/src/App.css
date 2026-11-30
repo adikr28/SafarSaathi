@@ -1309,3 +1309,342 @@ select:focus-visible {
     padding: 16px;
   }
 }
+
+.voice-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.voice-transcript textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.35));
+  border-radius: 12px;
+  background: var(--card-background, transparent);
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.voice-transcript textarea:focus {
+  outline: 2px solid var(--accent-color, #4f8cff);
+  outline-offset: 2px;
+}
+
+/* =====================================
+   SAFARSAATHI — ENHANCED VISUAL EFFECTS
+===================================== */
+
+/* Smooth page entrance */
+.app {
+  animation: pageFadeIn 0.7s ease both;
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Hero entrance */
+.hero-content {
+  animation: slideInLeft 0.8s ease both;
+}
+
+.hero-visual {
+  animation: slideInRight 0.9s ease both;
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-35px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(35px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Floating visual elements */
+.visual-card {
+  animation: cardFloat 5s ease-in-out infinite;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+@keyframes cardFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+.visual-card:hover {
+  transform: translateY(-8px) scale(1.02);
+}
+
+.floating-icon {
+  animation: iconFloat 3s ease-in-out infinite;
+}
+
+@keyframes iconFloat {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(5deg);
+  }
+}
+
+/* Background circle glow */
+.visual-circle {
+  animation: circlePulse 5s ease-in-out infinite;
+}
+
+@keyframes circlePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+/* Live indicator pulse */
+.live-dot {
+  animation: livePulse 2s infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 4px var(--green-light);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+/* Section heading */
+.section-heading {
+  animation: headingReveal 0.7s ease both;
+}
+
+@keyframes headingReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Interactive buttons */
+.search-button,
+.voice-button,
+.nav-button,
+.listen-button,
+.theme-toggle {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    background 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.search-button:hover,
+.nav-button:hover {
+  box-shadow: 0 10px 28px rgba(22, 134, 90, 0.25);
+}
+
+.voice-button:hover {
+  box-shadow: 0 8px 24px rgba(22, 134, 90, 0.13);
+}
+
+.search-button:active,
+.voice-button:active,
+.nav-button:active,
+.listen-button:active {
+  transform: scale(0.98);
+}
+
+/* Recommendation cards */
+.result-card {
+  animation: resultCardEnter 0.55s ease both;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.result-card:nth-child(2) {
+  animation-delay: 0.1s;
+}
+
+.result-card:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+@keyframes resultCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.result-card:hover {
+  transform: translateY(-7px);
+  border-color: var(--green);
+  box-shadow: 0 18px 45px rgba(22, 134, 90, 0.13);
+}
+
+/* Journey history cards */
+.history-card {
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+  animation: historyEnter 0.5s ease both;
+}
+
+.history-card:hover {
+  transform: translateX(5px);
+  border-color: var(--green);
+  box-shadow: var(--shadow);
+}
+
+@keyframes historyEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Voice assistant area */
+.voice-input-area {
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    background 0.3s ease;
+}
+
+.voice-input-area:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 4px rgba(22, 134, 90, 0.07);
+}
+
+.voice-transcript {
+  animation: transcriptEnter 0.35s ease both;
+}
+
+@keyframes transcriptEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Input focus effects */
+.field input,
+.field select,
+.chat-input-area input {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.field input:focus,
+.field select:focus,
+.chat-input-area input:focus {
+  transform: translateY(-1px);
+}
+
+/* Footer transition */
+footer .brand-icon {
+  transition: transform 0.3s ease;
+}
+
+footer .brand:hover .brand-icon {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* Mobile performance and accessibility */
+@media (max-width: 600px) {
+  .visual-card {
+    animation-duration: 7s;
+  }
+
+  .result-card:hover {
+    transform: translateY(-3px);
+  }
+
+  .history-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .hero-content,
+  .hero-visual,
+  .visual-card,
+  .floating-icon,
+  .visual-circle,
+  .live-dot,
+  .section-heading,
+  .result-card,
+  .history-card,
+  .voice-transcript {
+    animation: none !important;
+  }
+
+  .search-button,
+  .voice-button,
+  .nav-button,
+  .listen-button,
+  .theme-toggle,
+  .result-card,
+  .history-card {
+    transition: none !important;
+  }
+}
